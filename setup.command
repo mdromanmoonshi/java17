@@ -1,188 +1,349 @@
-#!/bin/bash
+bash <<'EOF'
+set -e
 
-set -u
+echo "=============================================="
+echo "         Arena Burp Suite Auto Setup"
+echo "=============================================="
+echo ""
 
-SCRIPT_NAME="Java 17 Auto Setup"
-BREW_PREFIX=""
+# ==================================================
+# 1. DOWNLOAD DIRECTORY
+# ==================================================
 
-pause_and_exit() {
-    local code="${1:-0}"
-    echo
-    read -r -p "Press Enter to exit..." _
-    exit "$code"
-}
+BASE_DIR="$HOME/Downloads"
+ARENA_DIR="$BASE_DIR/Arena"
+DESKTOP_DIR="$HOME/Desktop"
+VENV_DIR="$ARENA_DIR/.gdown-venv"
 
-print_header() {
-    echo "======================================"
-    echo "       ${SCRIPT_NAME}"
-    echo "======================================"
-    echo
-}
+mkdir -p "$ARENA_DIR"
 
-add_line_if_missing() {
-    local line="$1"
-    local file="$2"
+echo "[✓] Arena folder:"
+echo "$ARENA_DIR"
+echo ""
 
-    touch "$file"
-    if ! grep -Fqx "$line" "$file" 2>/dev/null; then
-        printf '%s\n' "$line" >> "$file"
-    fi
-}
+# ==================================================
+# 2. CHECK HOMEBREW
+# ==================================================
 
-find_homebrew() {
-    if command -v brew >/dev/null 2>&1; then
-        BREW_PREFIX="$(brew --prefix)"
-        return 0
-    fi
+echo "[*] Checking Homebrew..."
 
-    if [ -x "/opt/homebrew/bin/brew" ]; then
-        BREW_PREFIX="/opt/homebrew"
-        return 0
-    fi
+if command -v brew >/dev/null 2>&1; then
 
-    if [ -x "/usr/local/bin/brew" ]; then
-        BREW_PREFIX="/usr/local"
-        return 0
-    fi
+    echo "[✓] Homebrew is already installed."
 
-    return 1
-}
+else
 
-configure_homebrew() {
-    if [ -n "$BREW_PREFIX" ] && [ -x "$BREW_PREFIX/bin/brew" ]; then
-        eval "$("$BREW_PREFIX/bin/brew" shellenv)"
-        add_line_if_missing 'eval "$(/opt/homebrew/bin/brew shellenv)"' "$HOME/.zprofile"
-        if [ "$BREW_PREFIX" = "/usr/local" ]; then
-            # Replace the Apple Silicon line if it was previously added by mistake.
-            sed -i '' '\|^eval "$(/opt/homebrew/bin/brew shellenv)"$|d' "$HOME/.zprofile" 2>/dev/null || true
-            add_line_if_missing 'eval "$(/usr/local/bin/brew shellenv)"' "$HOME/.zprofile"
-        fi
-        return 0
-    fi
-
-    return 1
-}
-
-install_homebrew() {
     echo "[!] Homebrew not found."
     echo "[*] Installing Homebrew..."
-    echo
+    echo ""
 
-    if ! /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; then
-        echo
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+    if [ -x "/opt/homebrew/bin/brew" ]; then
+
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+        export PATH="/opt/homebrew/bin:$PATH"
+
+        if ! grep -q 'brew shellenv' "$HOME/.zprofile" 2>/dev/null; then
+            echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> "$HOME/.zprofile"
+        fi
+
+    elif [ -x "/usr/local/bin/brew" ]; then
+
+        eval "$(/usr/local/bin/brew shellenv)"
+        export PATH="/usr/local/bin:$PATH"
+
+        if ! grep -q 'brew shellenv' "$HOME/.zprofile" 2>/dev/null; then
+            echo 'eval "$(/usr/local/bin/brew shellenv)"' >> "$HOME/.zprofile"
+        fi
+
+    else
+
         echo "[✗] Homebrew installation failed."
-        pause_and_exit 1
+        exit 1
+
     fi
 
-    if ! find_homebrew; then
-        echo
-        echo "[✗] Homebrew installation completed, but Homebrew could not be located."
-        echo "    Please open a new Terminal window and run this setup again."
-        pause_and_exit 1
+    echo "[✓] Homebrew installed successfully."
+
+fi
+
+echo ""
+
+# ==================================================
+# 3. CHECK JAVA 17
+# ==================================================
+
+echo "[*] Checking Java 17..."
+
+if /usr/libexec/java_home -v 17 >/dev/null 2>&1; then
+
+    echo "[✓] Java 17 is already installed."
+
+else
+
+    echo "[!] Java 17 not found."
+    echo "[*] Installing Java 17..."
+    echo ""
+
+    brew install openjdk@17
+
+    if [ -x "/opt/homebrew/opt/openjdk@17/bin/java" ]; then
+
+        sudo ln -sfn \
+        "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk" \
+        "/Library/Java/JavaVirtualMachines/openjdk-17.jdk"
+
+    elif [ -x "/usr/local/opt/openjdk@17/bin/java" ]; then
+
+        sudo ln -sfn \
+        "/usr/local/opt/openjdk@17/libexec/openjdk.jdk" \
+        "/Library/Java/JavaVirtualMachines/openjdk-17.jdk"
+
     fi
 
-    configure_homebrew || {
-        echo
-        echo "[✗] Could not configure Homebrew PATH."
-        pause_and_exit 1
-    }
+    echo "[✓] Java 17 installed successfully."
 
-    echo "[✓] Homebrew installed and configured."
-}
+fi
 
-setup_java17() {
-    echo
-    echo "[*] Checking Java 17..."
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export PATH="$JAVA_HOME/bin:$PATH"
 
-    local java17_home=""
-    java17_home=$(/usr/libexec/java_home -v 17 2>/dev/null || true)
+echo ""
+echo "Java:"
+java -version
+echo ""
 
-    if [ -n "$java17_home" ] && [ -x "$java17_home/bin/java" ]; then
-        echo "[✓] Java 17 is already installed."
-    else
-        echo "[!] Java 17 not found."
-        echo "[*] Installing Java 17 with Homebrew..."
-        echo
+# ==================================================
+# 4. CHECK PYTHON 3
+# ==================================================
 
-        if ! brew install openjdk@17; then
-            echo
-            echo "[✗] Java 17 installation failed."
-            pause_and_exit 1
-        fi
+echo "[*] Checking Python 3..."
 
-        # Register Homebrew OpenJDK with macOS so /usr/libexec/java_home can find it.
-        local jdk_source
-        jdk_source="$(brew --prefix openjdk@17)/libexec/openjdk.jdk"
+if command -v python3 >/dev/null 2>&1; then
 
-        if [ -d "$jdk_source" ]; then
-            echo "[*] Registering Java 17 with macOS..."
-            sudo mkdir -p /Library/Java/JavaVirtualMachines
-            sudo ln -sfn "$jdk_source" \
-                /Library/Java/JavaVirtualMachines/openjdk-17.jdk
-        fi
+    echo "[✓] Python 3 is already installed."
 
-        java17_home=$(/usr/libexec/java_home -v 17 2>/dev/null || true)
+else
 
-        if [ -z "$java17_home" ] || [ ! -x "$java17_home/bin/java" ]; then
-            echo
-            echo "[✗] Java 17 was installed, but macOS could not detect the JDK."
-            echo "    Try opening a new Terminal window and run this setup again."
-            pause_and_exit 1
-        fi
+    echo "[!] Python 3 not found."
+    echo "[*] Installing Python 3..."
 
-        echo "[✓] Java 17 installed successfully."
+    brew install python
+
+    if [ -x "/opt/homebrew/bin/python3" ]; then
+        export PATH="/opt/homebrew/bin:$PATH"
+    elif [ -x "/usr/local/bin/python3" ]; then
+        export PATH="/usr/local/bin:$PATH"
     fi
 
-    export JAVA_HOME="$java17_home"
-    export PATH="$JAVA_HOME/bin:$PATH"
+    echo "[✓] Python 3 installed successfully."
 
-    # Persist Java 17 for future zsh login shells without creating duplicates.
-    add_line_if_missing 'export JAVA_HOME=$(/usr/libexec/java_home -v 17)' "$HOME/.zprofile"
-    add_line_if_missing 'export PATH="$JAVA_HOME/bin:$PATH"' "$HOME/.zprofile"
+fi
 
-    # Apply the profile settings to this setup process as well.
-    export JAVA_HOME="$java17_home"
-    export PATH="$JAVA_HOME/bin:$PATH"
-}
+echo ""
+python3 --version
+echo ""
 
-verify_java17() {
-    echo
-    echo "======================================"
-    echo "        Setup Completed!"
-    echo "======================================"
-    echo
+# ==================================================
+# 5. CREATE PYTHON VIRTUAL ENVIRONMENT
+# ==================================================
 
-    echo "Java version:"
-    java -version
+echo "[*] Preparing gdown environment..."
 
-    echo
-    echo "Javac version:"
-    javac -version
+if [ ! -d "$VENV_DIR" ]; then
 
-    echo
-    echo "JAVA_HOME:"
-    echo "$JAVA_HOME"
+    python3 -m venv "$VENV_DIR"
+    echo "[✓] Python virtual environment created."
 
-    echo
-    echo "[✓] Java 17 setup is complete."
-}
+else
 
-main() {
-    print_header
+    echo "[✓] Python virtual environment already exists."
 
-    if find_homebrew; then
-        configure_homebrew || {
-            echo "[✗] Homebrew was found but could not be configured."
-            pause_and_exit 1
-        }
-        echo "[✓] Homebrew is already installed."
-    else
-        install_homebrew
-    fi
+fi
 
-    setup_java17
-    verify_java17
-    pause_and_exit 0
-}
+"$VENV_DIR/bin/python" -m pip install --upgrade pip --quiet
 
-main "$@"
+# ==================================================
+# 6. INSTALL GDOWN
+# ==================================================
+
+if "$VENV_DIR/bin/python" -c "import gdown" >/dev/null 2>&1; then
+
+    echo "[✓] gdown is already installed."
+
+else
+
+    echo "[*] Installing gdown..."
+    "$VENV_DIR/bin/python" -m pip install gdown
+
+    echo "[✓] gdown installed successfully."
+
+fi
+
+echo ""
+
+# ==================================================
+# 7. DOWNLOAD FILE 1 - LODER.JAR
+# ==================================================
+
+echo "=============================================="
+echo "         Downloading Required Files"
+echo "=============================================="
+echo ""
+
+echo "[1/3] Downloading Loder.jar..."
+
+"$VENV_DIR/bin/gdown" \
+"1bW7DAirK6aGDwa5ejShDbss0OMpm1p-l" \
+-O "$ARENA_DIR/Loder.jar"
+
+if [ ! -f "$ARENA_DIR/Loder.jar" ]; then
+
+    echo "[✗] Failed to download Loder.jar."
+    exit 1
+
+fi
+
+echo "[✓] Loder.jar downloaded."
+echo ""
+
+# ==================================================
+# 8. DOWNLOAD FILE 2
+# ==================================================
+
+echo "[2/3] Downloading second file..."
+
+"$VENV_DIR/bin/gdown" \
+"1wa1dJXukn7ruH10VA8x-icqMyc1DUPgv" \
+--output "$ARENA_DIR"
+
+echo "[✓] Second file downloaded."
+echo ""
+
+# ==================================================
+# 9. DOWNLOAD FILE 3
+# ==================================================
+
+echo "[3/3] Downloading third file..."
+
+"$VENV_DIR/bin/gdown" \
+"1lqHu6NF1ePIAbl6pG-QU2rw8w0VsZGSy" \
+--output "$ARENA_DIR"
+
+echo "[✓] Third file downloaded."
+echo ""
+
+# ==================================================
+# 10. CREATE LOCAL LAUNCHER
+# ==================================================
+
+echo "[*] Creating Arena launcher..."
+
+cat > "$ARENA_DIR/Run-Loder.command" <<'LAUNCHER'
+#!/bin/bash
+
+cd "$(dirname "$0")"
+
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export PATH="$JAVA_HOME/bin:$PATH"
+
+echo "=============================================="
+echo "                  Burp Suite"
+echo "=============================================="
+echo ""
+
+if [ ! -f "Loder.jar" ]; then
+
+    echo "[✗] Loder.jar not found."
+    echo ""
+    read -p "Press Enter to exit..."
+    exit 1
+
+fi
+
+echo "[✓] Java 17 detected."
+echo "[*] Starting Loder..."
+echo ""
+
+java -jar "Loder.jar"
+
+echo ""
+read -p "Press Enter to exit..."
+LAUNCHER
+
+chmod +x "$ARENA_DIR/Run-Loder.command"
+
+# ==================================================
+# 11. CREATE DESKTOP LAUNCHER
+# ==================================================
+
+echo "[*] Creating Desktop launcher..."
+
+cat > "$DESKTOP_DIR/Burp Suite.command" <<LAUNCHER
+#!/bin/bash
+
+ARENA_DIR="$ARENA_DIR"
+
+cd "\$ARENA_DIR"
+
+export JAVA_HOME=\$(/usr/libexec/java_home -v 17)
+export PATH="\$JAVA_HOME/bin:\$PATH"
+
+echo "=============================================="
+echo "                  Burp Suite"
+echo "=============================================="
+echo ""
+
+if [ ! -f "\$ARENA_DIR/Loder.jar" ]; then
+
+    echo "[✗] Loder.jar not found."
+    echo ""
+    read -p "Press Enter to exit..."
+    exit 1
+
+fi
+
+echo "[✓] Java 17 detected."
+echo "[*] Starting Loder..."
+echo ""
+
+java -jar "\$ARENA_DIR/Loder.jar"
+
+echo ""
+read -p "Press Enter to exit..."
+LAUNCHER
+
+chmod +x "$DESKTOP_DIR/Burp Suite.command"
+
+# ==================================================
+# 12. FINAL
+# ==================================================
+
+echo ""
+echo "=============================================="
+echo "             SETUP COMPLETED"
+echo "=============================================="
+echo ""
+echo "[✓] Homebrew"
+echo "[✓] Java 17"
+echo "[✓] Python 3"
+echo "[✓] gdown"
+echo "[✓] Arena folder"
+echo "[✓] 3 Google Drive files"
+echo "[✓] Loder.jar"
+echo "[✓] Local launcher"
+echo "[✓] Desktop launcher"
+echo ""
+echo "Arena:"
+echo "$ARENA_DIR"
+echo ""
+echo "Desktop:"
+echo "$DESKTOP_DIR/Burp Suite.command"
+echo ""
+echo "Double-click 'Burp Suite.command' from Desktop"
+echo "to launch Loder.jar."
+echo ""
+
+read -p "Press Enter to exit..."
+EOF
