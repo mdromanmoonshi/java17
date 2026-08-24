@@ -192,10 +192,11 @@ echo "         Downloading Required Files"
 echo "=============================================="
 echo ""
 
-echo "[1/3] Downloading Cyber71.jar..."
+echo "[1/3] Downloading Loder.jar..."
 
 "$VENV_DIR/bin/gdown" \
-"1bW7DAirK6aGDwa5ejShDbss0OMpm1p-l" \
+"1wa1dJXukn7ruH10VA8x-icqMyc1DUPgv" \
+-O "$ARENA_DIR/Loder.jar"
 
 if [ ! -f "$ARENA_DIR/Loder.jar" ]; then
 
@@ -204,7 +205,7 @@ if [ ! -f "$ARENA_DIR/Loder.jar" ]; then
 
 fi
 
-echo "[✓] Cyber71.jar downloaded."
+echo "[✓] Loder.jar downloaded."
 echo ""
 
 # ==================================================
@@ -214,10 +215,10 @@ echo ""
 echo "[2/3] Downloading second file..."
 
 "$VENV_DIR/bin/gdown" \
-"1wa1dJXukn7ruH10VA8x-icqMyc1DUPgv" \
+"1bW7DAirK6aGDwa5ejShDbss0OMpm1p-l" \
 --output "$ARENA_DIR"
 
-echo "[✓] Loder.jar downloaded."
+echo "[✓] Second file downloaded."
 echo ""
 
 # ==================================================
